@@ -1,0 +1,116 @@
+name: CI
+
+# =============================================================================
+# KözpénzGráf CI pipeline
+# Futtatási feltételek: push main-re + PR
+# =============================================================================
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Backend: lint, type check, tesztek
+  # ---------------------------------------------------------------------------
+  backend:
+    name: Backend (Python)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: kozpenzgraf_test
+          POSTGRES_USER: kozpenzgraf
+          POSTGRES_PASSWORD: test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://kozpenzgraf:test_password@localhost:5432/kozpenzgraf_test
+      DATABASE_URL_SYNC: postgresql+psycopg2://kozpenzgraf:test_password@localhost:5432/kozpenzgraf_test
+      APP_ENV: test
+      APP_SECRET_KEY: test_secret_key
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install dependencies
+        working-directory: backend
+        run: |
+          pip install -e ".[dev]"
+
+      - name: Lint (ruff)
+        working-directory: backend
+        run: |
+          ruff check app/ tests/
+
+      - name: Format check (ruff format)
+        working-directory: backend
+        run: |
+          ruff format --check app/ tests/
+
+      - name: Type check (mypy)
+        working-directory: backend
+        run: |
+          mypy app/ --ignore-missing-imports
+
+      - name: Run migrations
+        working-directory: backend
+        run: |
+          alembic upgrade head
+
+      - name: Run tests (pytest)
+        working-directory: backend
+        run: |
+          pytest tests/ -v --tb=short
+
+  # ---------------------------------------------------------------------------
+  # Frontend: type check, lint, build
+  # ---------------------------------------------------------------------------
+  frontend:
+    name: Frontend (Node.js)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Type check (tsc)
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Lint (ESLint)
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build

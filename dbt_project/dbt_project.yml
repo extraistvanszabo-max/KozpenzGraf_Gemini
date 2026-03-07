@@ -1,0 +1,36 @@
+name: "kozpenzgraf"
+version: "0.1.0"
+config-version: 2
+
+# Profil a profiles.yml-ből
+profile: "kozpenzgraf"
+
+# Modell fájlok elérési útja
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+# Generált fájlok könyvtára
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+# Modell konfiguráció
+models:
+  kozpenzgraf:
+    # Staging modellek — raw adatok tisztítása
+    staging:
+      +schema: staging
+      +materialized: view  # Nézetek — gyors frissítés
+      +tags: ["staging"]
+
+    # Mart modellek — üzleti entitások aggregálva
+    marts:
+      +schema: marts
+      +materialized: table  # Táblák — gráf lekérdezésekhez optimalizált
+      +tags: ["marts"]
+      +post-hook:
+        # Teljesítmény indexek létrehozása/frissítése
+        - "CREATE INDEX IF NOT EXISTS idx_{{ this.name }}_node_id ON {{ this }} (node_id)"

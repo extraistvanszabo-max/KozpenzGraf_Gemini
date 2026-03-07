@@ -1,0 +1,1 @@
+# Séma és adatminőség validátorok

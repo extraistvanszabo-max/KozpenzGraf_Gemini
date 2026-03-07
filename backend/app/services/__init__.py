@@ -1,0 +1,1 @@
+# Service réteg — üzleti logika
