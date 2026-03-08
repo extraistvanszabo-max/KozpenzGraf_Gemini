@@ -6,14 +6,8 @@
  */
 
 import { useState, useRef, useCallback } from "react";
+import { searchEntities } from "@/api/client";
 import type { NodeType } from "@/types/graph";
-
-interface SearchResult {
-  id: string;
-  name: string;
-  type: NodeType;
-  subtitle?: string;
-}
 
 interface SearchBarProps {
   onSelect: (nodeId: string, nodeType: NodeType) => void;
@@ -40,7 +34,7 @@ export function SearchBar({ onSelect }: SearchBarProps) {
   const [isSearching, setIsSearching] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
-  /** Keresés végrehajtása — TODO: API integráció (MVP-1) */
+  /** Keresés végrehajtása */
   const performSearch = useCallback(async (searchQuery: string) => {
     if (searchQuery.length < 2) {
       setResults([]);
@@ -50,28 +44,9 @@ export function SearchBar({ onSelect }: SearchBarProps) {
 
     setIsSearching(true);
     try {
-      // TODO: Implement actual search API call
-      // const response = await apiClient.get('/search', { params: { q: searchQuery, type: 'company' } });
-      // setResults(response.data.results);
-
-      // Mock eredmények (API integráció nélkül)
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      const mockResults: SearchResult[] = [
-        {
-          id: "mock-id-1",
-          name: `${searchQuery} Kft.`,
-          type: "company",
-          subtitle: "12345678-2-42",
-        },
-        {
-          id: "mock-id-2",
-          name: `${searchQuery} Zrt.`,
-          type: "company",
-          subtitle: "87654321-1-13",
-        },
-      ];
-      setResults(mockResults);
-      setIsOpen(true);
+      const data = await searchEntities(searchQuery);
+      setResults(data);
+      setIsOpen(data.length > 0);
     } catch (error) {
       console.error("Keresési hiba:", error);
       setResults([]);

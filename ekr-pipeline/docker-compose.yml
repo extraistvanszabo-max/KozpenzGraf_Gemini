@@ -1,0 +1,106 @@
+version: "3.9"
+
+# =============================================================================
+# EKR Pipeline — PostgreSQL + Memgraph + ETL
+# Használat: docker compose up -d
+# ETL futtatás: docker compose run --rm etl python -m etl.load_ekr /data/export.csv
+# Memgraph sync: docker compose run --rm etl python -m graph.sync_to_memgraph
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # PostgreSQL 16 — staging adatbázis
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    container_name: ekr_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ekr_pipeline}
+      POSTGRES_USER: ${POSTGRES_USER:-ekr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_local}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ekr}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # Memgraph 2.x + MAGE — gráf motor
+  # ---------------------------------------------------------------------------
+  memgraph:
+    image: memgraph/memgraph-mage:latest
+    container_name: ekr_memgraph
+    restart: unless-stopped
+    ports:
+      - "7687:7687"
+      - "7444:7444"
+    volumes:
+      - memgraph_data:/var/lib/memgraph
+    command: ["--log-level=WARNING", "--also-log-to-stderr"]
+
+  # ---------------------------------------------------------------------------
+  # Memgraph Lab — böngészős gráf UI (http://localhost:3000)
+  # ---------------------------------------------------------------------------
+  memgraph-lab:
+    image: memgraph/lab:latest
+    container_name: ekr_memgraph_lab
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - QUICK_CONNECT_MG_HOST=memgraph
+      - QUICK_CONNECT_MG_PORT=7687
+    depends_on:
+      - memgraph
+
+  # ---------------------------------------------------------------------------
+  # FastAPI bridge — KözpénzGráf frontend API (http://localhost:8001)
+  # ---------------------------------------------------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ekr_api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-ekr}:${POSTGRES_PASSWORD:-changeme_local}@db:5432/${POSTGRES_DB:-ekr_pipeline}
+    ports:
+      - "8001:8001"
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8001", "--reload"]
+
+  # ---------------------------------------------------------------------------
+  # ETL konténer — manuálisan futtatható utility container
+  # ---------------------------------------------------------------------------
+  etl:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ekr_etl
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-ekr}:${POSTGRES_PASSWORD:-changeme_local}@db:5432/${POSTGRES_DB:-ekr_pipeline}
+      MEMGRAPH_URI: bolt://memgraph:7687
+    volumes:
+      - ./data:/data
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      memgraph:
+        condition: service_started
+    command: ["tail", "-f", "/dev/null"]
+
+volumes:
+  postgres_data:
+  memgraph_data:

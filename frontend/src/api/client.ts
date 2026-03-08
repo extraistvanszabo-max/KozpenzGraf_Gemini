@@ -84,6 +84,26 @@ export async function fetchEntityProfile(
 }
 
 /**
+ * Entitás keresés névtöredék alapján.
+ *
+ * @param query - Keresési kifejezés (min. 2 karakter)
+ */
+export interface SearchResult {
+  id: string;
+  name: string;
+  type: string;
+  subtitle?: string;
+}
+
+export async function searchEntities(query: string): Promise<SearchResult[]> {
+  const response = await apiClient.get<{ results: SearchResult[] }>(
+    "/entity/search",
+    { params: { q: query } }
+  );
+  return response.data.results;
+}
+
+/**
  * Health check.
  */
 export async function fetchHealth(): Promise<{ status: string; version: string }> {

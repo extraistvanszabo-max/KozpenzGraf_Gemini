@@ -1,0 +1,17 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+RUN pip install uv
+
+COPY pyproject.toml .
+COPY db/ db/
+COPY etl/ etl/
+COPY graph/ graph/
+COPY api/ api/
+
+RUN uv pip install --system -e .
+
+COPY . .
+
+ENV PYTHONPATH=/app
